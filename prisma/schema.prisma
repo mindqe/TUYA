@@ -1,0 +1,180 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String
+  role      Role     @default(STAFF)
+  password  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  bookings Booking[]
+  lockCodes LockCode[]
+
+  @@map("users")
+}
+
+model Room {
+  id          String @id @default(cuid())
+  roomNumber  String @unique
+  type        RoomType @default(STANDARD)
+  capacity    Int    @default(2)
+  pricePerNight Float
+  description String?
+  status      RoomStatus @default(AVAILABLE)
+  lockDeviceId String? // Tuya device ID for smart lock
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  beds   Bed[]
+  bookings Booking[]
+
+  @@map("rooms")
+}
+
+model Bed {
+  id        String @id @default(cuid())
+  bedNumber String
+  roomId    String
+  status    BedStatus @default(AVAILABLE)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  room    Room       @relation(fields: [roomId], references: [id], onDelete: Cascade, map: "bed_room_id_fkey")
+  bookings BedBooking[]
+
+  @@unique([roomId, bedNumber])
+  @@map("beds")
+}
+
+model Guest {
+  id          String   @id @default(cuid())
+  firstName   String
+  lastName    String
+  email       String   @unique
+  phone       String
+  dateOfBirth DateTime?
+  nationality String?
+  idNumber    String?
+  address     String?
+  emergencyContact String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  bookings Booking[]
+
+  @@map("guests")
+}
+
+model Booking {
+  id           String      @id @default(cuid())
+  bookingCode  String      @unique
+  guestId      String
+  roomId       String
+  userId       String?     // User who created the booking
+  checkInDate  DateTime
+  checkOutDate DateTime
+  status       BookingStatus @default(PENDING)
+  totalPrice   Float
+  notes        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Relations
+  guest     Guest      @relation(fields: [guestId], references: [id])
+  room      Room       @relation(fields: [roomId], references: [id])
+  user      User?      @relation(fields: [userId], references: [id])
+  beds      BedBooking[]
+  lockCodes LockCode[]
+
+  @@map("bookings")
+}
+
+model BedBooking {
+  id        String @id @default(cuid())
+  bookingId String
+  bedId     String
+  createdAt DateTime @default(now())
+
+  // Relations
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade, map: "bedbooking_booking_id_fkey")
+  bed     Bed     @relation(fields: [bedId], references: [id], onDelete: Cascade, map: "bedbooking_bed_id_fkey")
+
+  @@unique([bookingId, bedId])
+  @@map("bed_bookings")
+}
+
+model LockCode {
+  id           String      @id @default(cuid())
+  bookingId    String
+  deviceId     String      // Tuya device ID
+  code         String      // Temporary access code
+  startTime    DateTime    // When code becomes active
+  endTime      DateTime    // When code expires
+  status       LockCodeStatus @default(ACTIVE)
+  createdBy    String      // User ID who created the code
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  // Relations
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade, map: "lockcode_booking_id_fkey")
+  user    User    @relation(fields: [createdBy], references: [id], map: "lockcode_created_by_fkey")
+
+  @@map("lock_codes")
+}
+
+// Enums
+enum Role {
+  ADMIN
+  STAFF
+  MANAGER
+}
+
+enum RoomType {
+  STANDARD
+  DELUXE
+  SUITE
+  DORMITORY
+}
+
+enum RoomStatus {
+  AVAILABLE
+  OCCUPIED
+  MAINTENANCE
+  CLEANING
+}
+
+enum BedStatus {
+  AVAILABLE
+  OCCUPIED
+  MAINTENANCE
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  CHECKED_IN
+  CHECKED_OUT
+  CANCELLED
+}
+
+enum LockCodeStatus {
+  ACTIVE
+  EXPIRED
+  REVOKED
+}
